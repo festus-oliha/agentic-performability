@@ -11,16 +11,16 @@ plane) will be added under `agents/`.
 
 ## What is in the repository
 
-| Folder | Contents | 
-|---|---|---|
+| Folder | Contents |
+|---|---|
 | `services/apm-service/` | Java 21 service (Javalin + Resilience4j) that runs as Ingest, Triage, Alert or Notification |
 | `k8s/` | kind cluster, Kubernetes manifests, HPA, Kong gateway, Prometheus |
-| `chaos/` | Chaos Mesh fault templates: crash, latency, CPU stress | 
-| `workload/` | k6 open-model workload (1 critical : 9 routine) | 
-| `harness/` | Design generator and run automation | 
+| `chaos/` | Chaos Mesh fault templates: crash, latency, CPU stress |
+| `workload/` | k6 open-model workload (1 critical : 9 routine) |
+| `harness/` | Design generator and run automation |
 | `analysis/` | Performability measures (Python) and ANOVA (R) |
-| `designs/` | Generated run lists (screening, factorial, retry) | 
-| `results/` | Experiment output (not committed to Git) | — |
+| `designs/` | Generated run lists (screening, factorial, retry) |
+| `results/` | Experiment output (not committed to Git) |
 
 ### Application
 
