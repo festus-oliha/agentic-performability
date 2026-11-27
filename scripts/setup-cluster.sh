@@ -39,6 +39,12 @@ docker build -t "$IMAGE" services/apm-service
 echo "==> 5/6 Loading the image into the cluster"
 kind load docker-image "$IMAGE" --name "$CLUSTER"
 
+echo "==> Preloading third-party images (avoids slow pulls inside the cluster)"
+for img in postgres:16-alpine kong:3.5 prom/prometheus:v2.54.1; do
+  docker pull "$img"
+done
+kind load docker-image postgres:16-alpine kong:3.5 prom/prometheus:v2.54.1 --name "$CLUSTER"
+
 echo "==> 6/6 Deploying the application, Kong and Prometheus"
 kubectl apply -k k8s/base
 kubectl -n apm rollout status deploy/postgres --timeout=180s

@@ -1,10 +1,9 @@
 # Agentic Performability Testbed
 
 Experimental testbed for the PhD Extension Study *Agentic AI-Driven Performability Control for Fault-Tolerant
-Time-Critical Service-Based Systems* (Department of Software Engineering, Faculty of
-Computing, University of Benin).
+Time-Critical Service-Based Systems* (Under the academic guidance of festus Oliha both in PAU and UNIBEN).
 
-This repository implements **Phase 1** of the methodology (thesis Chapter Three): a remote patient
+This repository implements **Phase 1** of the methodology: a remote patient
 monitoring application on Kubernetes with static Resilience4j patterns, fault injection, an automated
 harness for the factorial experiments, and the performability analysis. Phase 2 (the agentic control
 plane) will be added under `agents/`.

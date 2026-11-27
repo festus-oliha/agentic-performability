@@ -15,6 +15,8 @@ Skip to Step 2 if you use macOS or Linux.
    ```powershell
    wsl --install -d Ubuntu
    ```
+      - **General:** untick "Use containerd for pulling and storing images" (needed for `kind load` to work).
+      
 2. Restart the laptop. Ubuntu opens and asks for a username and password; create them.
 3. Install **Docker Desktop** from https://docs.docker.com/desktop/setup/install/windows-install/
 4. Open Docker Desktop → **Settings**:
