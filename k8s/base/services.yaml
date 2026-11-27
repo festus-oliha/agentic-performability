@@ -1,0 +1,211 @@
+# The four services of the remote patient monitoring application (one image, role set by SERVICE_ROLE).
+# Replica counts are set by the harness (factor 'replicas'); the HPA may add more up to its maxReplicas.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingest
+  labels: { app: ingest, tier: apm }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: ingest }
+  template:
+    metadata:
+      labels: { app: ingest, tier: apm }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: ingest
+          image: apm-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - { name: SERVICE_ROLE, value: ingest }
+            - { name: DOWNSTREAM_URL, value: "http://triage:8080" }
+            - { name: DB_URL, value: "jdbc:postgresql://postgres:5432/apm" }
+            - { name: DB_USER, value: apm }
+            - { name: DB_PASSWORD, value: apm }
+          envFrom:
+            - configMapRef: { name: apm-resilience }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 192Mi }
+            limits: { cpu: "1", memory: 320Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingest
+  labels: { app: ingest }
+spec:
+  selector: { app: ingest }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: triage
+  labels: { app: triage, tier: apm }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: triage }
+  template:
+    metadata:
+      labels: { app: triage, tier: apm }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: triage
+          image: apm-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - { name: SERVICE_ROLE, value: triage }
+            - { name: DOWNSTREAM_URL, value: "http://alert:8080" }
+            - { name: WORK_MS, value: "5" }
+          envFrom:
+            - configMapRef: { name: apm-resilience }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 192Mi }
+            limits: { cpu: "1", memory: 320Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: triage
+  labels: { app: triage }
+spec:
+  selector: { app: triage }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert
+  labels: { app: alert, tier: apm }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: alert }
+  template:
+    metadata:
+      labels: { app: alert, tier: apm }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: alert
+          image: apm-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - { name: SERVICE_ROLE, value: alert }
+            - { name: DOWNSTREAM_URL, value: "http://notification:8080" }
+            - { name: DB_URL, value: "jdbc:postgresql://postgres:5432/apm" }
+            - { name: DB_USER, value: apm }
+            - { name: DB_PASSWORD, value: apm }
+          envFrom:
+            - configMapRef: { name: apm-resilience }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 192Mi }
+            limits: { cpu: "1", memory: 320Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert
+  labels: { app: alert }
+spec:
+  selector: { app: alert }
+  ports:
+    - port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  labels: { app: notification, tier: apm }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: notification }
+  template:
+    metadata:
+      labels: { app: notification, tier: apm }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: notification
+          image: apm-service:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - { name: SERVICE_ROLE, value: notification }
+            - { name: NOTIFY_MS, value: "10" }
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 2
+            failureThreshold: 2
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 200m, memory: 192Mi }
+            limits: { cpu: "1", memory: 320Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification
+  labels: { app: notification }
+spec:
+  selector: { app: notification }
+  ports:
+    - port: 8080
+      targetPort: 8080

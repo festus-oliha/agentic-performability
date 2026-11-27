@@ -1,0 +1,19 @@
+# Resilience4j settings shared by Ingest, Triage and Alert (their calls to the next service).
+# The harness overwrites these values before each experimental run (see harness/run_experiment.py).
+# In Phase 2 the agents change them at runtime through POST /admin/config instead.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: apm-resilience
+data:
+  PATTERNS_ENABLED: "true"     # false = condition C0 (no circuit breaker, retry or bulkhead)
+  CB_FAILURE_RATE: "50"        # % failures that open the circuit breaker
+  CB_WINDOW: "20"              # sliding window (calls)
+  CB_MIN_CALLS: "10"
+  CB_OPEN_MS: "5000"
+  RETRIES: "1"                 # retries after the first attempt
+  RETRY_WAIT_MS: "20"
+  TIMEOUT_MS: "400"            # time limit per downstream call
+  BULKHEAD_MAX: "25"           # max concurrent downstream calls
+  BULKHEAD_WAIT_MS: "0"
+  FALLBACK_ENABLED: "true"     # degraded response when the critical path fails

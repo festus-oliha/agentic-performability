@@ -1,0 +1,17 @@
+# Resource exhaustion (Table 3.4): 90% CPU load on the Alert service for 2 minutes.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: cpu-${RUN_ID}
+  namespace: apm
+spec:
+  mode: all
+  selector:
+    namespaces: [apm]
+    labelSelectors:
+      app: alert
+  stressors:
+    cpu:
+      workers: 2
+      load: 90
+  duration: "${FAULT_DURATION}"

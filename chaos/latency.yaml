@@ -1,0 +1,25 @@
+# Network latency (Table 3.4): +200 ms on traffic from Triage to Alert for 2 minutes.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: latency-${RUN_ID}
+  namespace: apm
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces: [apm]
+    labelSelectors:
+      app: triage
+  direction: to
+  target:
+    mode: all
+    selector:
+      namespaces: [apm]
+      labelSelectors:
+        app: alert
+  delay:
+    latency: "200ms"
+    jitter: "10ms"
+    correlation: "0"
+  duration: "${FAULT_DURATION}"

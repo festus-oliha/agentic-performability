@@ -1,0 +1,16 @@
+# Single-node kind cluster for a 16 GB laptop.
+# Ports on your machine:
+#   http://localhost:8000  -> Kong gateway (send requests here)
+#   http://localhost:9090  -> Prometheus
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: apm
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 8000
+        protocol: TCP
+      - containerPort: 30090
+        hostPort: 9090
+        protocol: TCP

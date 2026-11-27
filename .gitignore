@@ -1,0 +1,17 @@
+# Experiment output (large; archive separately)
+results/*
+!results/.gitkeep
+
+# Build output
+services/apm-service/target/
+*.class
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

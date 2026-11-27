@@ -1,0 +1,14 @@
+# Process crash (Table 3.4): kill one Triage replica at fault start.
+# ${RUN_ID} is filled in by the harness.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: crash-${RUN_ID}
+  namespace: apm
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces: [apm]
+    labelSelectors:
+      app: triage
