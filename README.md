@@ -1,7 +1,7 @@
 # Agentic Performability Testbed
 
-Experimental testbed for the PhD study *Agentic AI-Driven Performability Control for Fault-Tolerant
-Time-Critical Service-Based Systems* (Suraj Adegoke, Department of Software Engineering, Faculty of
+Experimental testbed for the PhD Extension Study *Agentic AI-Driven Performability Control for Fault-Tolerant
+Time-Critical Service-Based Systems* (Department of Software Engineering, Faculty of
 Computing, University of Benin).
 
 This repository implements **Phase 1** of the methodology (thesis Chapter Three): a remote patient
@@ -11,15 +11,15 @@ plane) will be added under `agents/`.
 
 ## What is in the repository
 
-| Folder | Contents | Thesis reference |
+| Folder | Contents | 
 |---|---|---|
-| `services/apm-service/` | Java 21 service (Javalin + Resilience4j) that runs as Ingest, Triage, Alert or Notification | Sections 3.4, 3.6 |
-| `k8s/` | kind cluster, Kubernetes manifests, HPA, Kong gateway, Prometheus | Section 3.6, Table 3.3 |
-| `chaos/` | Chaos Mesh fault templates: crash, latency, CPU stress | Section 3.8, Table 3.4 |
-| `workload/` | k6 open-model workload (1 critical : 9 routine) | Section 3.7 |
-| `harness/` | Design generator and run automation | Sections 3.10, 3.12 |
-| `analysis/` | Performability measures (Python) and ANOVA (R) | Sections 3.5, 3.13 |
-| `designs/` | Generated run lists (screening, factorial, retry) | Section 3.10 |
+| `services/apm-service/` | Java 21 service (Javalin + Resilience4j) that runs as Ingest, Triage, Alert or Notification |
+| `k8s/` | kind cluster, Kubernetes manifests, HPA, Kong gateway, Prometheus |
+| `chaos/` | Chaos Mesh fault templates: crash, latency, CPU stress | 
+| `workload/` | k6 open-model workload (1 critical : 9 routine) | 
+| `harness/` | Design generator and run automation | 
+| `analysis/` | Performability measures (Python) and ANOVA (R) |
+| `designs/` | Generated run lists (screening, factorial, retry) | 
 | `results/` | Experiment output (not committed to Git) | — |
 
 ### Application
