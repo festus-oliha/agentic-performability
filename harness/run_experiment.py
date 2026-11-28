@@ -110,13 +110,23 @@ class Runner:
 
         replicas = int(row["replicas"])
         hpa_target = int(row["hpa_target"])
+        # Delete the autoscalers first. Otherwise an HPA keeps the replica count it reached in the
+        # previous run (scale-down waits about 5 minutes), so runs would not start from the same state.
+        self.kubectl("delete", "hpa", "--all", "--ignore-not-found")
         for svc in SERVICES:
-            patch = {"spec": {"minReplicas": replicas, "maxReplicas": max(4, replicas),
-                              "metrics": [{"type": "Resource", "resource": {
-                                  "name": "cpu", "target": {"type": "Utilization",
-                                                            "averageUtilization": hpa_target}}}]}}
-            self.kubectl("patch", "hpa", svc, "--type", "merge", "-p", json.dumps(patch))
             self.kubectl("scale", f"deploy/{svc}", f"--replicas={replicas}")
+        # The autoscalers are re-created in redeploy(), after the fresh pods are running, so that
+        # CPU readings left over from the previous run cannot scale the new run up immediately.
+        self.pending_hpas = []
+        for svc in SERVICES:
+            self.pending_hpas.append({
+                "apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler",
+                "metadata": {"name": svc, "namespace": NS},
+                "spec": {"scaleTargetRef": {"apiVersion": "apps/v1", "kind": "Deployment", "name": svc},
+                         "minReplicas": replicas, "maxReplicas": max(4, replicas),
+                         "metrics": [{"type": "Resource", "resource": {
+                             "name": "cpu", "target": {"type": "Utilization",
+                                                       "averageUtilization": hpa_target}}}]}})
 
         # Gateway retries (Kong declarative config)
         kong_yml = (ROOT / "k8s/base/kong.yaml").read_text()
@@ -139,6 +149,9 @@ class Runner:
             self.kubectl("rollout", "status", f"deploy/{d}", "--timeout=300s")
         if not self.dry:
             time.sleep(10)  # let probes settle and Prometheus discover the new pods
+        for hpa in getattr(self, "pending_hpas", []):
+            self.sh(["kubectl", "apply", "-f", "-"], input_text=json.dumps(hpa))
+        self.kubectl("get", "deploy", "-l", "tier=apm")  # log the starting replica counts
 
     def inject(self, fault, run_id):
         template = {"crash": "crash.yaml", "latency": "latency.yaml", "cpu": "cpu-stress.yaml"}[fault]
