@@ -75,3 +75,8 @@ Times are local (West Africa Time, UTC+01:00).
 | HH:MM | Screening started | `run designs/screening.csv`; runs SCR-001 to SCR-0xx completed | `results/screening/` |
 | HH:MM | Interrupted | Reason (heat, power, sleep); resumed at HH:MM | — |
 ```
+## 2026-11-28 — Analysis pipeline verified
+
+| Time | Event | Details | Evidence |
+|---|---|---|---|
+| ~16:20 | R analysis tested | anova.R on synthetic screening data (built-in effects for load and replicas only). ANOVA and beta regression both recovered exactly those two effects; others non-significant. betareg installed after adding build-essential and gfortran. | Terminal output |
