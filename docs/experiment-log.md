@@ -136,3 +136,9 @@ Times are local (West Africa Time, UTC+01:00).
 - MTTD (fault window, > pre-fault mean + 3 SD): reaction detected in 23 of 80 runs (13/40 with 1 replica, 10/40 with 3); median 9.5 s.
 - Mean Y_pre 0.9978, Y_fault 0.9982, Y_FR 0.9985; Y_fault slightly higher than Y_pre (Wilcoxon p = 0.01): the brief crash had no measurable harmful effect.
 - ANOVA on Y_FR: same top effects as Y (Load x Timeout 0.18, Load 0.17, Timeout 0.08).
+
+## 2026-12-03: Pilot runs of the sustained crash (FAC-032 settings: C1, 1.1 L*, 1 replica)
+- Pilot 1, pod-failure mode one (120 s): autoscaler had already scaled Triage to 4; one replica down (4 -> 3) for 120 s; r(t) stayed about 1.0 (min 0.993). No measurable effect. Results: results/pilot/FAC-032-mode-one.
+- Pilot 2, pod-failure mode all (120 s): Triage 0 ready from 0 to 120 s, back to 4 at about 135 s; r(t) fell to 0.82 for the whole fault (matches the prediction 1 - 0.357 x 0.5 with all critical alerts degraded); recovered about 10 s after the fault ended. Results: results/pilot/FAC-032-mode-all.
+- Decision: crash = all Triage replicas unavailable for 120 s (common-mode failure). Table 3.4 updated. Supervisor informed.
+- Note: under load the autoscaler scales every service to 3-4 replicas before the fault, so the replicas factor mainly sets the starting count.

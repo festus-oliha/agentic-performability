@@ -1,4 +1,4 @@
-# Process crash (Table 3.4): one Triage replica is unavailable for the whole fault period (2 minutes).
+# Process crash (Table 3.4): all Triage replicas are unavailable for the whole fault period (2 minutes).
 # pod-failure keeps the chosen pod down for the given duration, so Kubernetes cannot heal it by
 # starting a replacement within seconds (as it does after a one-off pod-kill, about 7 s).
 # ${RUN_ID} and ${FAULT_DURATION} are filled in by the harness.
@@ -9,7 +9,7 @@ metadata:
   namespace: apm
 spec:
   action: pod-failure
-  mode: one
+  mode: all
   selector:
     namespaces: [apm]
     labelSelectors:
