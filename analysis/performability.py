@@ -5,13 +5,17 @@ Computes the performability measures of Section 3.5 from the k6 request records.
   Equation (3.1)  request score   q_i = 1 (correct, on time), alpha (degraded, on time), 0 otherwise
   Equation (3.2)  reward rate     r(t) = sum_k w_k sum_i q_i / sum_k w_k n_k(t), per window of DELTA s
   Equation (3.3)  performability  Y = mean of r(t) over the measured period
-  Equation (3.6)  MTTD            first sign of reaction after injection (from Prometheus exports)
+  Equation (3.6)  MTTD            first reaction inside the fault window, above the pre-fault level
+                                  (mean + 3 SD of the 300 s before injection; Prometheus exports)
   Equation (3.7)  MTTR            first window after injection where r(t) >= 95% of the pre-fault
                                   mean for 3 consecutive windows
 
 Usage
   python analysis/performability.py results/screening              # one experiment folder
   python analysis/performability.py results/screening --alpha 0.3 --w-critical 10   # sensitivity
+
+Besides Y over the whole measured period, each run also gets Y_pre (steady state before the
+fault), Y_fault (while the fault is active) and Y_FR (fault and recovery period).
 
 Writes <folder>/summary.csv (one row per run) and <run>/reward_rate.csv (r(t) per window).
 Only the Python standard library is needed.
@@ -29,6 +33,7 @@ PARAMS = {
     "delta_s": 5,                                   # window length
     "recovery_fraction": 0.95,
     "recovery_windows": 3,
+    "baseline_s": 300,                              # pre-fault period used as the reference
 }
 
 
@@ -118,23 +123,57 @@ def mttr(windows, t_inj, p=PARAMS):
     return None
 
 
-def mttd(run_dir, t_inj):
-    """Equation (3.6) for one fault: first Prometheus sample after injection showing a reaction
-    (timeouts, circuit-breaker rejections, downstream failures or an open breaker)."""
+def _metric_by_time(path):
+    """Sums every series of one Prometheus export per timestamp: {timestamp: value}."""
+    totals = {}
+    with open(path, newline="") as f:
+        for row in csv.DictReader(f):
+            try:
+                ts, val = float(row["timestamp"]), float(row["value"])
+            except (KeyError, ValueError):
+                continue
+            if math.isnan(val):
+                continue
+            totals[ts] = totals.get(ts, 0.0) + val
+    return totals
+
+
+def mttd(run_dir, t_inj, t_fault_end=None, p=PARAMS):
+    """Equation (3.6) for one fault: first Prometheus sample inside the fault window that shows a
+    reaction (timeouts, circuit-breaker rejections, downstream failures or an open breaker) clearly
+    above the pre-fault level.
+
+    A sample counts as a reaction when it lies in [t_inj, t_fault_end] and exceeds the pre-fault
+    mean by more than three standard deviations (computed over the steady-state period before
+    injection) and is above zero. Returns None when no reaction is seen in the fault window."""
     if t_inj is None:
         return None
+    t_end = t_fault_end if t_fault_end else t_inj + 120
     first = None
     for name in ("timeouts_rate", "cb_rejected_rate", "downstream_fail_rate", "cb_state"):
         path = run_dir / f"prom_{name}.csv"
         if not path.exists():
             continue
-        with open(path, newline="") as f:
-            for row in csv.DictReader(f):
-                ts, val = float(row["timestamp"]), float(row["value"])
-                if ts >= t_inj and val > 0 and (first is None or ts < first):
+        series = _metric_by_time(path)
+        base = [v for ts, v in series.items() if t_inj - p["baseline_s"] <= ts < t_inj]
+        if base:
+            mean = sum(base) / len(base)
+            sd = math.sqrt(sum((v - mean) ** 2 for v in base) / max(1, len(base) - 1))
+            threshold = mean + 3 * sd
+        else:
+            threshold = 0.0
+        for ts in sorted(series):
+            if t_inj <= ts <= t_end and series[ts] > threshold and series[ts] > 0:
+                if first is None or ts < first:
                     first = ts
-                    break
+                break
     return None if first is None else first - t_inj
+
+
+def window_mean(windows, t_from, t_to):
+    """Mean r(t) over the windows that start in [t_from, t_to)."""
+    rs = [r for t, r, _ in windows if t_from <= t < t_to]
+    return sum(rs) / len(rs) if rs else float("nan")
 
 
 def percentile(values, q):
@@ -190,7 +229,24 @@ def analyse_run(run_dir, p=PARAMS):
     warm = meta.get("protocol_s", {}).get("warmup", 0)
     res = analyse_k6_csv(k6_csv, measure_from_s=warm, t_inj=meta.get("t_inj"), p=p,
                          t_start_abs=meta.get("t_measure_start"))
-    res["MTTD_s"] = mttd(run_dir, meta.get("t_inj"))
+    t_inj, t_fault_end = meta.get("t_inj"), meta.get("t_fault_end")
+    res["MTTD_s"] = mttd(run_dir, t_inj, t_fault_end, p)
+    # Performability over separate periods of the run (same Equation 3.3, shorter T):
+    #   Y_pre   steady state before injection
+    #   Y_fault while the fault is active
+    #   Y_FR    fault and recovery period together (injection to end of run)
+    w = res["_windows"]
+    if t_inj:
+        res["Y_pre"] = window_mean(w, t_inj - p["baseline_s"], t_inj)
+        res["Y_fault"] = window_mean(w, t_inj, t_fault_end or t_inj + 120)
+        res["Y_FR"] = window_mean(w, t_inj, math.inf)
+    else:  # fault-free runs: use the same clock positions so cells are comparable
+        t0 = meta.get("t_measure_start") or (w[0][0] if w else 0)
+        steady = meta.get("protocol_s", {}).get("steady", 300)
+        fault = meta.get("protocol_s", {}).get("fault", 120)
+        res["Y_pre"] = window_mean(w, t0, t0 + steady)
+        res["Y_fault"] = window_mean(w, t0 + steady, t0 + steady + fault)
+        res["Y_FR"] = window_mean(w, t0 + steady, math.inf)
     with open(run_dir / "reward_rate.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["window_start", "seconds_from_measure_start", "r", "requests"])
@@ -231,7 +287,8 @@ def main():
             continue
         coded = {k: v for k, v in meta.items() if k.startswith("coded_")}
         rows.append({**{k: meta.get(k, "") for k in FACTOR_COLS}, **coded, **res})
-        print(f"{run_dir.name}: Y={res['Y']:.4f} MTTR={res['MTTR_s']} MTTD={res['MTTD_s']}")
+        print(f"{run_dir.name}: Y={res['Y']:.4f} Y_FR={res['Y_FR']:.4f} "
+              f"MTTR={res['MTTR_s']} MTTD={res['MTTD_s']}")
 
     if not rows:
         raise SystemExit("No analysable runs found.")

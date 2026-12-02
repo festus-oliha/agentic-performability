@@ -1,0 +1,15 @@
+# Brief crash used in the screening experiment only (kept for reproducibility): kills one Triage
+# replica once; Kubernetes starts a replacement, ready in about 7 s. Replaced by crash.yaml
+# (pod-failure for the whole fault period) for the full factorial and retry experiments.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: crash-${RUN_ID}
+  namespace: apm
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces: [apm]
+    labelSelectors:
+      app: triage

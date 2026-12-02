@@ -80,3 +80,59 @@ Times are local (West Africa Time, UTC+01:00).
 | Time | Event | Details | Evidence |
 |---|---|---|---|
 | ~16:20 | R analysis tested | anova.R on synthetic screening data (built-in effects for load and replicas only). ANOVA and beta regression both recovered exactly those two effects; others non-significant. betareg installed after adding build-essential and gfortran. | Terminal output |
+## 2026-12-02: Screening re-analysed with corrected script
+- MTTD (fault window, > pre-fault mean + 3 SD): reaction detected in 23 of 80 runs (13/40 with 1 replica, 10/40 with 3); median 9.5 s.
+- Mean Y_pre 0.9978, Y_fault 0.9982, Y_FR 0.9985; Y_fault slightly higher than Y_pre (Wilcoxon p = 0.01): the brief crash had no measurable harmful effect.
+- ANOVA on Y_FR: same top effects as Y (Load x Timeout 0.18, Load 0.17, Timeout 0.08).
+## 2026-11-28 to 2026-11-30: Screening experiment (SCR-001 to SCR-080)
+
+**Run**
+- Command: `python3 harness/run_experiment.py run designs/screening.csv`
+- Started: 28 Nov 2026, [fill start time]. Finished: 30 Nov 2026, before 04:16.
+- Runs completed: 80 of 80; no failed runs.
+- Raw results: about 34 GB (1.2 GB zipped). Backed up to `~/results_backup_screening_20261130` [and external drive / Google Drive: fill in].
+
+**Analysis**
+- `python3 analysis/performability.py results/screening`, which writes `summary.csv`.
+- Sensitivity: `--alpha 0.3` gives `summary_a03.csv`; `--alpha 0.7` gives `summary_a07.csv`.
+- ANOVA on logit(Y), main effects plus 7 two-factor alias chains, with beta regression as a check.
+- Design generators confirmed: E = ABC, F = BCD, G = ACD (Resolution IV).
+
+**Results**
+- Y range across runs: 0.9915 to 1.0000 (mean 0.9982).
+- Significant effects:
+  - Load: η²p = 0.34, p < 0.001.
+  - Load × Timeout, aliased with AC and DG: η²p = 0.23, p < 0.001.
+  - Timeout: η²p = 0.12, p = 0.004.
+- Same top effects at α = 0.3 and α = 0.7; beta regression agrees.
+- Timeout 100 ms against 400 ms: Y = 0.9993 vs 0.9988 at 0.5 L*; Y = 0.9960 vs 0.9986 at 1.1 L*.
+- Not significant: replicas, CB threshold, retries, bulkhead, HPA target.
+
+**Issue found: the crash fault has almost no effect**
+- Mean Y before the fault was 0.9983; during the fault window it was 0.9984.
+- r(t) dips below 0.99 happen at the same rate before, during and after the fault (about 0.3 per minute), so they come from machine noise.
+- MTTR was 5 s, the measurement floor, in 78 of 80 runs.
+- MTTD was missing in 24 runs. Other values reached up to 420 s, picking up noise rather than the fault, so the MTTD method needs a fix.
+
+## 2026-11-30: Crash verification (manual)
+- Applied `chaos/crash.yaml` (RUN_ID = check1) while watching `kubectl -n apm get pods -l app=triage -w` with 3 replicas.
+- Pod `triage-...-wnjlj` was terminated immediately.
+- Replacement `triage-...-f46dc` was created at once, Running at 2 s and Ready (1/1) at about 7 s.
+- Conclusion: the pod-kill works, but the fault lasts about 7 s, not the 120 s set in the protocol (Chapter Three).
+- Test object removed: `kubectl -n apm delete podchaos crash-check1`.
+
+## 2026-11-30: Decision pending
+- Brief given to the supervisor. Option B is recommended: a sustained crash (Chaos Mesh pod-failure, 120 s) for the full factorial.
+- Also planned: an MTTD fix (fault window only) and Y reported over the fault and recovery period.
+- Supervisor decision: Option B approved, together with the measurement corrections; date: 2 December 2026.
+
+## 2026-12-02: Supervisor decision
+- Option B approved: sustained crash (Chaos Mesh pod-failure, 120 s) for the full factorial and retry experiments.
+- Also approved: MTTD counts only reactions inside the fault window (above pre-fault mean + 3 SD); Y also reported for pre-fault, fault and fault+recovery periods (Y_pre, Y_fault, Y_FR).
+- chaos/crash.yaml changed to pod-failure; screening version kept as chaos/crash-podkill.yaml.
+- Chapter Three updated (Table 3.4, Sections 3.5 and 3.10.1).
+
+## 2026-12-02: Screening re-analysed with corrected script
+- MTTD (fault window, > pre-fault mean + 3 SD): reaction detected in 23 of 80 runs (13/40 with 1 replica, 10/40 with 3); median 9.5 s.
+- Mean Y_pre 0.9978, Y_fault 0.9982, Y_FR 0.9985; Y_fault slightly higher than Y_pre (Wilcoxon p = 0.01): the brief crash had no measurable harmful effect.
+- ANOVA on Y_FR: same top effects as Y (Load x Timeout 0.18, Load 0.17, Timeout 0.08).
