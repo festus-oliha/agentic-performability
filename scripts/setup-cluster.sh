@@ -5,7 +5,7 @@
 set -euo pipefail
 
 CLUSTER=apm
-IMAGE=apm-service:0.1.0
+IMAGE=apm-service:0.2.0
 CHAOS_MESH_VERSION=2.6.3
 METRICS_SERVER_VERSION=v0.7.2
 

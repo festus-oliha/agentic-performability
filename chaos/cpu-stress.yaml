@@ -1,3 +1,6 @@
+# NOT USED by the harness: on kind under WSL this fault reported success but had no effect
+# (verified 2026-12-08). The harness uses the services' built-in fault switch instead
+# (POST /admin/fault, see FaultInjector.java). Kept for reference and for use on native Linux.
 # Resource exhaustion (Table 3.4): 90% CPU load on the Alert service for 2 minutes.
 apiVersion: chaos-mesh.org/v1alpha1
 kind: StressChaos

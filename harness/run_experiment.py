@@ -41,6 +41,13 @@ CALLERS = ["ingest", "triage", "alert"]  # services that use Resilience4j for th
 # Run protocol (seconds), Section 3.10.4
 WARMUP, STEADY, FAULT, RECOVERY = 180, 300, 120, 300
 
+# Built-in faults (Table 3.4): target service and settings sent to POST /admin/fault.
+APP_FAULTS = {
+    "latency": ("triage", {"delayMs": 200, "jitterMs": 10}),   # +200 ms on Triage -> Alert calls
+    "cpu": ("alert", {"cpuWorkers": 2, "cpuLoad": 90}),        # 90% load from 2 threads in Alert
+}
+APP_FAULT_RESEND_S = 15
+
 PROMETHEUS = os.environ.get("PROMETHEUS_URL", "http://localhost:9090")
 GATEWAY = os.environ.get("GATEWAY", "http://localhost:8000")
 
@@ -56,6 +63,8 @@ PROM_QUERIES = {
     "ready_replicas": 'count by (app) (up{job="apm-pods"} == 1)',
     "cpu_usage": 'avg by (service) (process_cpu_usage)',
     "heap_bytes": 'sum by (service) (jvm_memory_used_bytes{area="heap"})',
+    "fault_delay_ms": 'max by (service) (apm_fault_delay_ms)',
+    "fault_cpu_workers": 'sum by (service) (apm_fault_cpu_workers)',
 }
 
 
@@ -154,14 +163,56 @@ class Runner:
         self.kubectl("get", "deploy", "-l", "tier=apm")  # log the starting replica counts
 
     def inject(self, fault, run_id):
-        template = {"crash": "crash.yaml", "latency": "latency.yaml", "cpu": "cpu-stress.yaml"}[fault]
-        text = (ROOT / "chaos" / template).read_text()
+        """Crash: Chaos Mesh (Kubernetes makes the pods unavailable).
+        Latency and CPU: the services' built-in fault switch, because Chaos Mesh's network-delay and
+        stress faults reported success but had no effect on kind under WSL (verified 2026-12-08)."""
+        if fault in APP_FAULTS:
+            self.app_fault_send(fault, self.secs(FAULT))
+            return fault
+        text = (ROOT / "chaos" / "crash.yaml").read_text()
         text = text.replace("${RUN_ID}", run_id.lower()).replace("${FAULT_DURATION}", f"{self.secs(FAULT)}s")
         self.sh(["kubectl", "apply", "-f", "-"], input_text=text)
         return text
 
-    def remove_fault(self, chaos_yaml):
-        self.sh(["kubectl", "delete", "--ignore-not-found", "-f", "-"], input_text=chaos_yaml, check=False)
+    def remove_fault(self, handle):
+        if handle in APP_FAULTS:
+            self.app_fault_clear(handle)
+            return
+        self.sh(["kubectl", "delete", "--ignore-not-found", "-f", "-"], input_text=handle, check=False)
+
+    def pods(self, app):
+        out = self.kubectl("get", "pods", "-l", f"app={app}", "--field-selector=status.phase=Running",
+                           "-o", "name", capture=True, check=False)
+        return [line.strip() for line in (out or "").splitlines() if line.strip()]
+
+    def pod_post(self, pod, path, body):
+        """POSTs JSON to a service's admin endpoint inside the pod (busybox wget is in the image)."""
+        self.kubectl("exec", pod, "--", "wget", "-qO-", "--header", "Content-Type: application/json",
+                     "--post-data", json.dumps(body), f"http://localhost:8080{path}", check=False)
+
+    def app_fault_send(self, fault, remaining_s):
+        target, params = APP_FAULTS[fault]
+        body = dict(params, durationS=max(1, int(remaining_s)))
+        for pod in self.pods(target):
+            self.pod_post(pod, "/admin/fault", body)
+
+    def app_fault_clear(self, fault):
+        target, _ = APP_FAULTS[fault]
+        for pod in self.pods(target):
+            self.pod_post(pod, "/admin/fault/clear", {})
+
+    def hold_fault(self, fault, t_until):
+        """Keeps a built-in fault on every replica until t_until, re-sending it every
+        APP_FAULT_RESEND_S so that replicas added by the autoscaler are affected too
+        (re-sending the same fault only extends its end time)."""
+        while not self.dry:
+            left = t_until - time.time()
+            if left <= 0:
+                break
+            time.sleep(min(APP_FAULT_RESEND_S, left))
+            left = t_until - time.time()
+            if fault in APP_FAULTS and left > 1:
+                self.app_fault_send(fault, left)
 
     def export_prometheus(self, out_dir, t_start, t_end):
         """Step 5: save each query as CSV (timestamp, series labels, value)."""
@@ -219,7 +270,8 @@ class Runner:
             self.sleep_until(t0 + warm + steady, "until fault injection")
             t_inj = time.time()
             chaos = self.inject(row["fault"], run_id)
-            self.sleep_until(t_inj + fault, "fault active")
+            print(f"  ... fault active for {fault} s")
+            self.hold_fault(row["fault"], t_inj + fault)
             self.remove_fault(chaos)
             t_fault_end = time.time()
 

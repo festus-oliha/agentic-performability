@@ -48,6 +48,7 @@ public final class ResilientClient {
             .build();
 
     private final String baseUrl;
+    private final FaultInjector faults;
     private final AtomicReference<Patterns> current = new AtomicReference<>();
 
     private final Counter retries;
@@ -56,8 +57,10 @@ public final class ResilientClient {
     private final Counter timeouts;
     private final Counter downstreamFailures;
 
-    public ResilientClient(String baseUrl, ResilienceSettings initial, MeterRegistry registry) {
+    public ResilientClient(String baseUrl, ResilienceSettings initial, MeterRegistry registry,
+                           FaultInjector faults) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.faults = faults;
 
         retries = registry.counter("apm_resilience_retries");
         rejectedByBreaker = registry.counter("apm_resilience_cb_not_permitted");
@@ -140,8 +143,11 @@ public final class ResilientClient {
                 .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
                 .build();
 
+        // An injected latency fault (FaultInjector) delays the call before it is sent; the delay
+        // lies inside the time-limited future, as a slow network link would.
         Supplier<CompletableFuture<String>> futureSupplier = () ->
-                http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+                faults.beforeCall()
+                        .thenCompose(v -> http.sendAsync(request, HttpResponse.BodyHandlers.ofString()))
                         .thenApply(resp -> {
                             if (resp.statusCode() >= 500) {
                                 throw new CompletionException(

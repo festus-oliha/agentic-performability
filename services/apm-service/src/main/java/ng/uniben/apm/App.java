@@ -32,7 +32,8 @@ import java.util.concurrent.TimeUnit;
  * Every response carries "outcome": "ok" (full service) or "degraded" (fallback used),
  * which the analysis maps to q_i = 1 or q_i = alpha in Equation (3.1). Failures return 503.
  *
- * Common endpoints: GET /health, GET /metrics (Prometheus), GET|POST /admin/config.
+ * Common endpoints: GET /health, GET /metrics (Prometheus), GET|POST /admin/config,
+ * GET|POST /admin/fault and POST /admin/fault/clear (built-in latency and CPU faults, Table 3.4).
  */
 public final class App {
 
@@ -42,6 +43,7 @@ public final class App {
     private final PrometheusMeterRegistry registry = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
     private final Store store;
     private final ResilientClient downstream; // null for notification
+    private final FaultInjector faults;
 
     App(Config cfg) {
         this.cfg = cfg;
@@ -53,8 +55,9 @@ public final class App {
 
         boolean needsDb = cfg.role.equals("ingest") || cfg.role.equals("alert");
         this.store = needsDb ? Store.create(cfg) : null;
+        this.faults = new FaultInjector(registry);
         this.downstream = cfg.role.equals("notification") ? null
-                : new ResilientClient(cfg.downstreamUrl, ResilienceSettings.fromEnv(), registry);
+                : new ResilientClient(cfg.downstreamUrl, ResilienceSettings.fromEnv(), registry, faults);
     }
 
     public static void main(String[] args) {
@@ -82,6 +85,9 @@ public final class App {
                 .result(registry.scrape()));
         app.get("/admin/config", this::getConfig);
         app.post("/admin/config", this::setConfig);
+        app.get("/admin/fault", ctx -> json(ctx, 200, faults.current().toMap()));
+        app.post("/admin/fault", this::setFault);
+        app.post("/admin/fault/clear", this::clearFault);
 
         switch (cfg.role) {
             case "ingest" -> app.post("/vitals", this::ingest);
@@ -175,6 +181,33 @@ public final class App {
         downstream.apply(next);
         System.out.println("Resilience settings updated: " + next);
         json(ctx, 200, Map.of("role", cfg.role, "resilience", next.toMap()));
+    }
+
+    // ---------------------------------------------------------------- fault switch (experiments)
+
+    /** Body: {"delayMs":200,"jitterMs":10,"cpuWorkers":0,"cpuLoad":0,"durationS":120}. */
+    private void setFault(Context ctx) throws Exception {
+        if (!authorised(ctx)) return;
+        JsonNode b = MAPPER.readTree(ctx.body().isBlank() ? "{}" : ctx.body());
+        FaultInjector.Fault f = faults.set(b.path("delayMs").asInt(0), b.path("jitterMs").asInt(0),
+                b.path("cpuWorkers").asInt(0), b.path("cpuLoad").asInt(0), b.path("durationS").asInt(120));
+        System.out.println("Fault set: " + f);
+        json(ctx, 200, faults.current().toMap());
+    }
+
+    private void clearFault(Context ctx) throws Exception {
+        if (!authorised(ctx)) return;
+        faults.clear();
+        System.out.println("Fault cleared");
+        json(ctx, 200, faults.current().toMap());
+    }
+
+    private boolean authorised(Context ctx) throws Exception {
+        if (!cfg.adminToken.isBlank() && !cfg.adminToken.equals(ctx.header("X-Admin-Token"))) {
+            json(ctx, 401, Map.of("error", "missing or wrong X-Admin-Token"));
+            return false;
+        }
+        return true;
     }
 
     // ---------------------------------------------------------------- helpers
