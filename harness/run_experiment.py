@@ -97,6 +97,9 @@ class Runner:
 
     # ------------------------------------------------------------------ run steps
     def configure(self, row):
+        # Optional design column: latency-fault delay in ms (default APP_FAULTS["latency"], 200 ms)
+        self.fault_override = ({"delayMs": int(row["fault_delay_ms"])}
+                               if row.get("fault_delay_ms") and row["fault"] == "latency" else {})
         """Step 1: apply factor levels to the cluster."""
         patterns = "false" if row["control"] == "C0" else "true"
         data = {
@@ -141,6 +144,9 @@ class Runner:
         kong_yml = (ROOT / "k8s/base/kong.yaml").read_text()
         decl = kong_yml.split("kong.yml: |", 1)[1].split("\n---", 1)[0]
         decl = decl.replace("retries: 0", f"retries: {int(row['kong_retries'])}")
+        # Optional design column: gateway read timeout (retry-placement experiment; default 10 s)
+        if row.get("kong_read_timeout_ms"):
+            decl = decl.replace("read_timeout: 10000", f"read_timeout: {int(row['kong_read_timeout_ms'])}")
         decl = "\n".join(line[4:] if line.startswith("    ") else line for line in decl.splitlines())
         kong_cm = {"apiVersion": "v1", "kind": "ConfigMap",
                    "metadata": {"name": "kong-declarative", "namespace": NS},
@@ -192,7 +198,7 @@ class Runner:
 
     def app_fault_send(self, fault, remaining_s):
         target, params = APP_FAULTS[fault]
-        body = dict(params, durationS=max(1, int(remaining_s)))
+        body = dict(params, **getattr(self, "fault_override", {}), durationS=max(1, int(remaining_s)))
         for pod in self.pods(target):
             self.pod_post(pod, "/admin/fault", body)
 
