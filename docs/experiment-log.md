@@ -142,3 +142,13 @@ Times are local (West Africa Time, UTC+01:00).
 - Pilot 2, pod-failure mode all (120 s): Triage 0 ready from 0 to 120 s, back to 4 at about 135 s; r(t) fell to 0.82 for the whole fault (matches the prediction 1 - 0.357 x 0.5 with all critical alerts degraded); recovered about 10 s after the fault ended. Results: results/pilot/FAC-032-mode-all.
 - Decision: crash = all Triage replicas unavailable for 120 s (common-mode failure). Table 3.4 updated. Supervisor informed.
 - Note: under load the autoscaler scales every service to 3-4 replicas before the fault, so the replicas factor mainly sets the starting count.
+
+## 2026-12-03: Factorial interrupted by Windows reboot
+- Started 2026-12-02 night [time]; laptop rebooted on its own overnight (Windows Update).
+- Completed runs kept; the interrupted run was deleted and re-run. Leftover chaos objects removed.
+- Windows updates paused for the experiment period. Restarted 2026-12-03 [time].
+
+## 2026-12-11: Factorial round 2 completed (latency and CPU cells re-run)
+- 240 latency/CPU runs re-run with the built-in fault switch (image apm-service:0.2.0); FAC-412 interrupted by a Windows restart on 2026-12-11 and re-run.
+- Analysis: summary_round2.csv (alpha 0.5), summary_round2_a03.csv, summary_round2_a07.csv; round-1 crash/none results in summary_round1.csv.
+- Raw data archived: D:\apm_raw\factorial_round2_raw.tar.zst (91.9 GB -> 3.0 GB, verified); k6.csv deleted; WSL disk compacted.
